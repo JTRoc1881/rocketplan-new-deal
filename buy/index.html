@@ -63,7 +63,7 @@ label.f.bad input{border-color:var(--red);box-shadow:0 0 0 3px var(--red-light)}
 .err{margin-top:12px;padding:10px 12px;border-radius:8px;background:var(--red-light);color:var(--red);font-size:14px;line-height:20px}
 .foot{margin-top:28px;font-size:13px;color:var(--muted);text-align:center}
 .bar{display:none}
-.testbar{margin:0 0 18px;padding:10px 14px;border-radius:10px;background:#FFF6DB;border:1px solid #F1DFA0;color:#6B5200;font-size:14px;line-height:20px}
+.testbar{margin:0 0 18px;padding:10px 14px;border-radius:10px;background:#FFF6DB;border:1px solid #F1DFA0;color:#6B5200;font-size:14px;line-height:20px}.testbar a{color:#6B5200;text-decoration:underline;white-space:nowrap}
 [data-step=pay] .grid,[data-step=done] .grid{grid-template-columns:minmax(0,1fr)}[data-step=pay] .sum,[data-step=done] .sum{display:none}
 #checkout{margin-top:22px;min-height:480px;background:var(--white);border:1px solid var(--card-border);border-radius:16px;overflow:hidden;box-shadow:0 1px 2px rgba(30,13,71,.03)}
 .wait{padding:60px 20px;text-align:center;color:var(--muted);font-size:15px}
@@ -80,7 +80,7 @@ label.f.bad input{border-color:var(--red);box-shadow:0 0 0 3px var(--red-light)}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style></head><body>
 <div class="wrap" id="root" data-step="choose">
-  <div class="testbar" id="testbar" hidden>Test mode. No real card is charged and no customer is created. Use card 4242 4242 4242 4242, any future date and any 3 digits.</div>
+  <div class="testbar" id="testbar" hidden><b>Private test mode.</b> Only this browser tab sees this, because it was opened with the private test link. Customers see the normal page and pay for real. Nothing is charged here; use card 4242 4242 4242 4242, any future date and any 3 digits. <a href="/buy/" id="leave-test">Leave test mode</a></div>
   <div class="top"><img src="https://rocketplantech.com/wp-content/uploads/2025/03/ca3905fc1c69030ace6166590c7d808e_1200_80.webp" alt="RocketPlan">
     <ol class="steps" aria-label="Steps"><li data-s="choose"><b>1</b><span>Choose</span></li><li data-s="review"><b>2</b><span>Review and accept</span></li><li data-s="pay"><b>3</b><span>Pay</span></li></ol></div>
   <div id="head-choose"><p class="for" id="for" hidden></p><h1>Choose your RocketPlan package</h1><p class="lede">Get paid fully and faster on every job.</p></div>
@@ -317,6 +317,9 @@ async function finish(code){
 fetch(API+'/api/shop'+(KEY?'?test=1':''),{headers:KEYH}).then(r=>{if(!r.ok)throw new Error('unavailable');return r.json();}).then(c=>{
   PACKAGES=c.packages;if(Array.isArray(c.plans)&&c.plans.length)PLANS=c.plans;if(c.fee)FEE=c.fee;
   if(c.checkout==='stripe'&&c.pk){state.checkout='stripe';state.pk=c.pk;state.test=!!c.test;$('#testbar').hidden=!c.test;}
+  // Test mode stays in this one tab. The key leaves the address bar, so a copied or shared link opens the normal live page.
+  if(Q.get('k')){try{if(c.test)sessionStorage.setItem('rp_k',KEY);}catch(e){}Q.delete('k');if(!c.test)Q.delete('test');history.replaceState(history.state,'',location.pathname+(Q.toString()?'?'+Q:'')+location.hash);}
+  else if(Q.get('test')==='1'&&!c.test){Q.delete('test');history.replaceState(history.state,'',location.pathname+(Q.toString()?'?'+Q:'')+location.hash);}
   const next=()=>state.checkout==='stripe'?goPay():goReview();
   const forLine=()=>{const k=state.known,who=k?[k.first,k.company].filter(Boolean).join(' at '):'';const t=who?`Prepared for ${who}${REP?' by '+REP:''}`:REP?`Prepared by ${REP}`:'';$('#for').textContent=t;$('#for').hidden=!t;};
   forLine();
@@ -337,6 +340,7 @@ fetch(API+'/api/shop'+(KEY?'?test=1':''),{headers:KEYH}).then(r=>{if(!r.ok)throw
   $('#plans').addEventListener('change',e=>{if(e.target.name==='plan'){state.plan=e.target.value;state.statements=null;render();}});
   $('#spread').addEventListener('change',e=>{state.spread=e.target.checked;state.statements=null;render();});
   $('#go').addEventListener('click',next);$('#bar-go').addEventListener('click',next);
+  $('#leave-test').addEventListener('click',()=>{try{sessionStorage.removeItem('rp_k');}catch(e){}});
   $('#back2').addEventListener('click',e=>{e.preventDefault();if(history.state&&history.state.step==='pay')history.back();else{closeCheckout();state.step='choose';show();}});
   $('#review').addEventListener('submit',e=>{e.preventDefault();accept();});
   $('#back').addEventListener('click',e=>{e.preventDefault();if(state.busy)return;if(history.state&&history.state.step==='review')history.back();else{state.step='choose';show();}});
