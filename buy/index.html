@@ -141,7 +141,7 @@ label.f.bad input{border-color:var(--red);box-shadow:0 0 0 3px var(--red-light)}
       </div>
     </aside>
   </div>
-  <p class="foot">RocketPlan Technologies Inc. · Prices in USD, taxes excluded · <a href="https://rocketplantech.com/terms-conditions/" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="https://rocketplantech.com/privacy-policy/" target="_blank" rel="noopener">Privacy Policy</a></p>
+  <p class="foot">RocketPlan Technologies Inc. · Taxes excluded · <a href="https://rocketplantech.com/terms-conditions/" target="_blank" rel="noopener">Terms &amp; Conditions</a> · <a href="https://rocketplantech.com/privacy-policy/" target="_blank" rel="noopener">Privacy Policy</a></p>
 </div>
 <div class="bar" id="bar" hidden><div><div class="l">Due today</div><div class="v" id="bar-v"></div></div><button type="button" id="bar-go">Continue</button></div>
 <script>
@@ -168,7 +168,7 @@ const dealFor=(plan)=>{const list=ids();return {packages:list,override:{},desc:{
 const priced=(plan)=>RP_PRICING.compute(PACKAGES,dealFor(plan),todayISO());
 
 function card(p,type){
-  const inc=String(p.inc||'').split('. ').map(x=>x.trim().replace(/\.$/,'')).filter(Boolean);
+  const inc=String(p.inc||'').split('. ').map(x=>x.trim().replace(/\.$/,'')).filter(x=>x&&!/^RocketSketch\b/.test(x)); // the scan price is not shown here
   return `<label class="pick"><input type="${type}" name="${type==='radio'?'tier':'addon'}" value="${p.id}"><div class="card">
     <div class="hd">${rpIcon(rpIconFor(p.name),36)}<span class="nm">${esc(p.name)}</span><span class="tick" aria-hidden="true">✓</span></div>
     <div class="pr">${money(p.annual)} <small>per year</small></div>
