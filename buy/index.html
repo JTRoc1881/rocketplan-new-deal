@@ -158,6 +158,8 @@ const REP=(Q.get('rep')||'').replace(/[^\p{L}\p{N} .'-]/gu,'').trim().slice(0,40
 const FOR=/^[A-Za-z0-9]{16,32}$/.test(Q.get('for')||'')?Q.get('for'):'';
 // a rep can try the card checkout in Stripe's sandbox: ?k=<app key>&test=1
 const KEY=Q.get('test')==='1'?(Q.get('k')||(()=>{try{return sessionStorage.getItem('rp_k')||'';}catch(e){return '';}})()):'',KEYH=KEY?{'x-app-key':KEY}:{};
+// coming straight from the website's picker: show the payment screen while the packages load, not the picker
+if(Q.get('go')==='pay'&&Q.get('p')){$('#root').dataset.step='pay';for(const id of ['#head-choose','#choose','#go-wrap'])$(id).hidden=true;for(const id of ['#head-pay','#pay'])$(id).hidden=false;for(const li of document.querySelectorAll('.steps li')){const k=li.dataset.s;li.hidden=k==='review';li.classList.toggle('done',k==='choose');li.classList.toggle('on',k==='pay');li.querySelector('b').textContent=k==='choose'?'✓':'2';}}
 let PACKAGES=[],PLANS=['full','quarterly','monthly'],FEE={base:1500,rocketPlanWithAddOn:2500};
 const state={tier:null,addons:new Set(),plan:'full',spread:false,busy:false,step:'choose',known:null,statements:null,summary:null,checkout:'invoice',pk:'',test:false,co:null,order:null};
 
@@ -288,9 +290,10 @@ async function accept(){
 let stripeJs=null;
 const loadStripe=()=>stripeJs||(stripeJs=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://js.stripe.com/endive/stripe.js';s.onload=()=>ok(window.Stripe);s.onerror=()=>{stripeJs=null;no(new Error('We could not load the payment form. Check your connection and try again.'));};document.head.appendChild(s);}));
 function closeCheckout(){if(state.co){try{state.co.destroy();}catch(e){}state.co=null;}$('#checkout').innerHTML='<div class="wait">Opening secure payment…</div>';}
-async function goPay(){
+// direct: the customer already chose on the website, so the payment screen opens first and the picker never shows
+async function goPay(direct){
   if(state.busy||!ids().length)return;
-  $('#err').hidden=true;state.busy=true;render();
+  $('#err').hidden=true;state.busy=true;if(direct){state.step='pay';show();}else render();
   try{
     const r=await fetch(API+'/api/shop/checkout',{method:'POST',headers:{'content-type':'application/json',...KEYH},body:body({contactId:state.known?FOR:undefined,rep:REP,website:$('#website').value.trim(),test:state.test||undefined})});
     const j=await r.json().catch(()=>({}));if(!r.ok||!j.clientSecret)throw new Error(j.error||'We could not open the payment form. Please try again.');
@@ -300,7 +303,7 @@ async function goPay(){
     closeCheckout();
     state.co=await Stripe(state.pk).createEmbeddedCheckoutPage({fetchClientSecret:async()=>j.clientSecret,onComplete:()=>finish(j.code)});
     $('#checkout').innerHTML='';state.co.mount('#checkout');
-  }catch(e){state.busy=false;if(state.step==='pay'){$('#err3').textContent=offline(e);$('#err3').hidden=false;$('#checkout').innerHTML='';}else{render();fail(offline(e),'#err');}}
+  }catch(e){state.busy=false;if(direct&&!state.order){state.step='choose';show();fail(offline(e),'#err');}else if(state.step==='pay'){$('#err3').textContent=offline(e);$('#err3').hidden=false;$('#checkout').innerHTML='';}else{render();fail(offline(e),'#err');}}
 }
 // the payment went through: have the server finish the order, then show the confirmation
 async function finish(code){
@@ -320,7 +323,10 @@ fetch(API+'/api/shop'+(KEY?'?test=1':''),{headers:KEYH}).then(r=>{if(!r.ok)throw
   // Test mode stays in this one tab. The key leaves the address bar, so a copied or shared link opens the normal live page.
   if(Q.get('k')){try{if(c.test)sessionStorage.setItem('rp_k',KEY);}catch(e){}Q.delete('k');if(!c.test)Q.delete('test');history.replaceState(history.state,'',location.pathname+(Q.toString()?'?'+Q:'')+location.hash);}
   else if(Q.get('test')==='1'&&!c.test){Q.delete('test');history.replaceState(history.state,'',location.pathname+(Q.toString()?'?'+Q:'')+location.hash);}
-  const next=()=>state.checkout==='stripe'?goPay():goReview();
+  const next=()=>state.checkout==='stripe'?goPay(false):goReview();
+  // ?go=pay comes from the website's own picker. It is used once: a refresh or the Back button shows the picker, still filled in.
+  const direct=Q.get('go')==='pay';
+  if(direct){Q.delete('go');history.replaceState(history.state,'',location.pathname+(Q.toString()?'?'+Q:''));}
   const forLine=()=>{const k=state.known,who=k?[k.first,k.company].filter(Boolean).join(' at '):'';const t=who?`Prepared for ${who}${REP?' by '+REP:''}`:REP?`Prepared by ${REP}`:'';$('#for').textContent=t;$('#for').hidden=!t;};
   forLine();
   if(FOR)fetch(API+'/api/shop/contact/'+FOR).then(r=>r.ok?r.json():null).then(k=>{if(k&&Array.isArray(k.need)){state.known=k;forLine();render();}}).catch(()=>{});
@@ -331,6 +337,7 @@ fetch(API+'/api/shop'+(KEY?'?test=1':''),{headers:KEYH}).then(r=>{if(!r.ok)throw
   const want=(Q.get('p')||'').split(',').map(x=>x.trim()).filter(Boolean);
   for(const p of PACKAGES){if(!want.includes(p.id))continue;if(p.family==='rp')state.tier=p.id;else state.addons.add(p.id);}
   if(PLANS.includes(Q.get('plan')))state.plan=Q.get('plan');
+  if(Q.get('fee')==='spread'&&state.plan!=='full')state.spread=true;
   for(const i of document.querySelectorAll('input[name=tier]'))i.checked=i.value===state.tier;
   for(const i of document.querySelectorAll('input[name=addon]'))i.checked=state.addons.has(i.value);
   for(const i of document.querySelectorAll('input[name=plan]'))i.checked=i.value===state.plan;
@@ -353,6 +360,7 @@ fetch(API+'/api/shop'+(KEY?'?test=1':''),{headers:KEYH}).then(r=>{if(!r.ok)throw
   // back from a bank's confirmation page: finish the order it names
   const doneCode=(Q.get('done')||'').toUpperCase();
   if(/^[A-Z0-9]{6}$/.test(doneCode)){state.step='pay';show();finish(doneCode);return;}
+  if(direct&&state.checkout==='stripe'&&ids().length){goPay(true);return;}
   show();
 }).catch(()=>{$('#root').innerHTML='<p class="fail">This page could not load the RocketPlan packages. Please refresh, or contact RocketPlan and we will set your order up for you.</p>';});
 </script></body></html>
